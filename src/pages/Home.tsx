@@ -1,6 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import SpaceSettings from '../components/couple/SpaceSettings'
+import { getCategoryTheme } from '../lib/categoryTheme'
+import {
+  getLocalDateString,
+  hasVisitOnDate,
+  toVisitTimestamp,
+} from '../lib/date'
+import { countPlacesByStatus, filterPlaces } from '../lib/places'
+import {
+  validateCategoryName,
+  validatePlaceInput,
+  validateRating,
+} from '../lib/validation'
+import {
+  GripIcon,
+  HeartIcon,
+  MapPinIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+  StarIcon,
+  XIcon,
+} from '../components/ui/icons'
 
 
 
@@ -41,6 +63,7 @@ function Home() {
   const [placeVisits, setPlaceVisits] = useState<PlaceVisit[]>([])
 
   const [placeTab, setPlaceTab] = useState<'want' | 'visited'>('want')
+  const [showStickyTabs, setShowStickyTabs] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
   const [categoryFilter, setCategoryFilter] = useState('すべて')
@@ -76,7 +99,6 @@ function Home() {
   const [openPlaceMenuId, setOpenPlaceMenuId] =
     useState<string | null>(null)
 
-  const [showDashboard, setShowDashboard] = useState(false)
   const [scrollToPlaceId, setScrollToPlaceId] =
     useState<string | null>(null)
 
@@ -306,6 +328,21 @@ function Home() {
     couple,
   ])
 
+  // 件数カードが見えなくなったら、画面上部に小さなタブを出す。
+  // 一覧をスクロールしたあとでも、一番上に戻らず切り替えられるようにするため。
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowStickyTabs(window.scrollY > 520)
+    }
+
+    handleScroll()
+    window.addEventListener('scroll', handleScroll, { passive: true })
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+    }
+  }, [])
+
   useEffect(() => {
     if (!scrollToPlaceId || placeTab !== 'visited') {
       return
@@ -438,19 +475,13 @@ function Home() {
     }
 
     const name = newCategoryName.trim()
+    const validationError = validateCategoryName(
+      name,
+      categories.length
+    )
 
-    if (!name) {
-      setError('カテゴリ名を入力してください。')
-      return
-    }
-
-    if (name.length > 20) {
-      setError('カテゴリ名は20文字以内で入力してください。')
-      return
-    }
-
-    if (categories.length >= 20) {
-      setError('カテゴリは20件までです。')
+    if (validationError) {
+      setError(validationError)
       return
     }
 
@@ -779,23 +810,14 @@ function Home() {
         return
       }
 
-      if (!placeName.trim()) {
-        setError('場所の名前を入力してください。')
-        return
-      }
+      const validationError = validatePlaceInput({
+        name: placeName,
+        memo,
+        categoryId,
+      })
 
-      if (placeName.trim().length > 50) {
-        setError('場所の名前は50文字以内で入力してください。')
-        return
-      }
-
-      if (memo.trim().length > 200) {
-        setError('メモは200文字以内で入力してください。')
-        return
-      }
-
-      if (!categoryId) {
-        setError('カテゴリを選択してください。')
+      if (validationError) {
+        setError(validationError)
         return
       }
 
@@ -844,23 +866,14 @@ function Home() {
   const updatePlace = async (place: Place) => {
     setError('')
 
-    if (!editName.trim()) {
-      setError('場所の名前を入力してください。')
-      return
-    }
+    const validationError = validatePlaceInput({
+      name: editName,
+      memo: editMemo,
+      categoryId: editingPlaceCategoryId,
+    })
 
-    if (editName.trim().length > 50) {
-      setError('場所の名前は50文字以内で入力してください。')
-      return
-    }
-
-    if (editMemo.trim().length > 200) {
-      setError('メモは200文字以内で入力してください。')
-      return
-    }
-
-    if (!editingPlaceCategoryId) {
-      setError('カテゴリを選択してください。')
+    if (validationError) {
+      setError(validationError)
       return
     }
 
@@ -922,8 +935,10 @@ function Home() {
   ) => {
     setError('')
 
-    if (rating < 1 || rating > 5) {
-      setError('評価を選択してください。')
+    const validationError = validateRating(rating)
+
+    if (validationError) {
+      setError(validationError)
       return
     }
 
@@ -1019,24 +1034,8 @@ function Home() {
     // 「行きたい」→「行った」は訪問日を入力してから登録
     setVisitDatePlace(place)
 
-    const today = new Date()
-    const localDate = new Date(
-      today.getTime() - today.getTimezoneOffset() * 60000
-    )
-      .toISOString()
-      .slice(0, 10)
-
-    setVisitDate(localDate)
+    setVisitDate(getLocalDateString())
     setShowVisitDateModal(true)
-  }
-
-  const getJapanDate = (value: string) => {
-    return new Intl.DateTimeFormat('sv-SE', {
-      timeZone: 'Asia/Tokyo',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(value))
   }
 
   const saveVisitDate = async () => {
@@ -1063,8 +1062,9 @@ function Home() {
         )
       }
 
-      const duplicated = (existingVisits ?? []).some(
-        (item) => getJapanDate(item.visited_at) === visitDate
+      const duplicated = hasVisitOnDate(
+        existingVisits ?? [],
+        visitDate
       )
 
       if (duplicated) {
@@ -1072,9 +1072,7 @@ function Home() {
         return
       }
 
-      const visitedAt = new Date(
-        `${visitDate}T12:00:00+09:00`
-      ).toISOString()
+      const visitedAt = toVisitTimestamp(visitDate)
 
       const { error: visitError } = await supabase.rpc(
         'create_place_visit',
@@ -1159,8 +1157,9 @@ function Home() {
         return
       }
 
-      const duplicated = (existingVisits ?? []).some(
-        (item) => getJapanDate(item.visited_at) === date
+      const duplicated = hasVisitOnDate(
+        existingVisits ?? [],
+        date
       )
 
       if (duplicated) {
@@ -1175,9 +1174,7 @@ function Home() {
       // 日本時間の日付 → timestamp
       // --------------------------------------------------
 
-      const visitedAt = new Date(
-        `${date}T12:00:00+09:00`
-      ).toISOString()
+      const visitedAt = toVisitTimestamp(date)
 
       // --------------------------------------------------
       // DB側で原子的に更新
@@ -1277,13 +1274,8 @@ function Home() {
   // ダッシュボード
   // --------------------------------------------------
 
-  const wantCount = places.filter(
-    (place) => place.status === 'want'
-  ).length
-
-  const visitedCount = places.filter(
-    (place) => place.status === 'visited'
-  ).length
+  const { want: wantCount, visited: visitedCount } =
+    countPlacesByStatus(places)
 
   // 訪問日の新しい順に並べた、最近の訪問履歴
   const recentVisits = [...placeVisits]
@@ -1309,53 +1301,47 @@ function Home() {
     )
     : []
 
-  const filteredPlaces = places.filter(
-    (place) =>
-      place.status === placeTab &&
-      (categoryFilter === 'すべて' || place.category_id === categoryFilter) &&
-      place.name.toLowerCase().includes(searchQuery.toLowerCase())
-  )
+  const switchPlaceTabFromSticky = (tab: 'want' | 'visited') => {
+    setPlaceTab(tab)
 
-  const groupedPlaces = categories
-    .map((category) => ({
-      category,
-      places: filteredPlaces.filter(
-        (place) => place.category_id === category.id
-      ),
-    }))
-    .filter((group) => group.places.length > 0)
+    // 件数が少ないタブへ切り替えたときに、画面の途中で迷子にならないよう
+    // 一覧の先頭まで戻す。
+    requestAnimationFrame(() => {
+      document
+        .getElementById('place-list-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
 
-  console.log('groupedPlaces:', groupedPlaces)
+  const filteredPlaces = filterPlaces(places, {
+    status: placeTab,
+    categoryFilter,
+    searchQuery,
+  })
 
   return (
-    <main className="min-h-screen bg-[#F8F5F0] px-6 py-10">
+    <main className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-6 sm:py-10">
       <div className="mx-auto max-w-2xl">
-
         {/* ヘッダー */}
-        <header>
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm tracking-[0.3em] text-stone-400">
-                OUR
-              </p>
-
-              <h1 className="mt-1 text-3xl font-semibold text-stone-800">
-                PLACES
-              </h1>
-
-              <p className="mt-3 text-sm text-stone-500">
-                ふたりの行きたい場所
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={signOut}
-              className="text-sm text-stone-400 underline hover:text-stone-600"
-            >
-              ログアウト
-            </button>
+        <header className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-bold tracking-[0.34em] text-accent">
+              OUR
+            </p>
+            <h1 className="mt-1 font-brand text-[34px] leading-none tracking-[0.08em] text-ink">
+              PLACES
+            </h1>
+            <p className="mt-2.5 text-[13px] text-muted">
+              ふたりの「行きたい」を残そう。
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={signOut}
+            className="rounded-full border border-line bg-paper/70 px-3.5 py-2 text-xs font-medium text-muted transition hover:bg-paper hover:text-ink"
+          >
+            ログアウト
+          </button>
         </header>
 
         {/* エラー */}
@@ -1370,12 +1356,12 @@ function Home() {
         {/* 共有スペースがない場合 */}
         {!couple && (
           <>
-            <section className="mt-10 rounded-3xl bg-white p-6 shadow-sm">
-              <p className="text-sm text-stone-400">
+            <section className="mt-10 rounded-[24px] border border-line bg-paper p-6 shadow-[0_7px_18px_rgba(91,70,56,0.06)]">
+              <p className="text-sm text-faint">
                 まだ共有スペースがありません。
               </p>
 
-              <h2 className="mt-2 text-xl font-medium text-stone-800">
+              <h2 className="mt-2 text-xl font-medium text-ink">
                 ふたりの場所をはじめよう
               </h2>
 
@@ -1383,18 +1369,18 @@ function Home() {
                 type="button"
                 onClick={createCouple}
                 disabled={loading}
-                className="mt-6 rounded-2xl bg-stone-800 px-5 py-3 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+                className="mt-6 rounded-2xl bg-ink px-5 py-3 text-sm font-medium text-white hover:bg-[#55463D] disabled:opacity-50"
               >
                 {loading ? '作成中...' : '＋ 共有スペースを作る'}
               </button>
             </section>
 
-            <section className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
-              <p className="text-sm text-stone-400">
+            <section className="mt-6 rounded-[24px] border border-line bg-paper p-6 shadow-[0_7px_18px_rgba(91,70,56,0.06)]">
+              <p className="text-sm text-faint">
                 招待コードを持っていますか？
               </p>
 
-              <h2 className="mt-2 text-xl font-medium text-stone-800">
+              <h2 className="mt-2 text-xl font-medium text-ink">
                 共有スペースに参加
               </h2>
 
@@ -1403,14 +1389,14 @@ function Home() {
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
                 placeholder="招待コードを入力"
-                className="mt-5 w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+                className="mt-5 w-full rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
               />
 
               <button
                 type="button"
                 onClick={joinCouple}
                 disabled={joinLoading}
-                className="mt-3 rounded-2xl border border-stone-300 px-5 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                className="mt-3 rounded-2xl border border-[#DCCDBB] px-5 py-3 text-sm font-medium text-ink hover:bg-[#FAF6F0] disabled:opacity-50"
               >
                 {joinLoading ? '参加中...' : '共有スペースに参加'}
               </button>
@@ -1421,36 +1407,89 @@ function Home() {
         {/* 共有スペースがある場合 */}
         {couple && (
           <>
-            {/* 共有スペース */}
-            <section className="mt-8 rounded-2xl bg-white px-4 py-4 shadow-sm">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F1EB]">
-                    <span className="text-lg text-stone-500">♡</span>
-                  </div>
-
-                  <div className="min-w-0">
-                    <p className="text-xs text-stone-400">
-                      OUR SHARED SPACE
-                    </p>
-
-                    <h2 className="mt-1 truncate text-base font-medium text-stone-800">
-                      {couple.name}
-                    </h2>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSpaceName(couple.name)
-                    setShowSpaceSettings(true)
-                  }}
-                  className="shrink-0 rounded-xl px-3 py-2 text-sm text-stone-500 hover:bg-stone-50"
+            {/* スクロール中だけ現れる固定タブ */}
+            <div
+              aria-hidden={!showStickyTabs}
+              className={`pointer-events-none fixed inset-x-0 top-0 z-40 transition-all duration-300 ${
+                showStickyTabs
+                  ? 'translate-y-0 opacity-100'
+                  : '-translate-y-3 opacity-0'
+              }`}
+            >
+              <div className="mx-auto max-w-2xl px-5 sm:px-6">
+                <div
+                  className={`mt-3 grid grid-cols-2 gap-1 rounded-full border border-line bg-paper/95 p-1 shadow-[0_12px_30px_rgba(91,70,56,0.16)] backdrop-blur ${
+                    showStickyTabs ? 'pointer-events-auto' : ''
+                  }`}
                 >
-                  設定
-                </button>
+                  <button
+                    type="button"
+                    tabIndex={showStickyTabs ? 0 : -1}
+                    onClick={() => switchPlaceTabFromSticky('want')}
+                    aria-pressed={placeTab === 'want'}
+                    className={`flex items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-bold transition ${
+                      placeTab === 'want'
+                        ? 'bg-accent text-white shadow-sm'
+                        : 'text-muted hover:bg-accent-soft'
+                    }`}
+                  >
+                    <MapPinIcon className="h-4 w-4" />
+                    行きたい
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none ${
+                        placeTab === 'want'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-accent-soft text-accent'
+                      }`}
+                    >
+                      {wantCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    tabIndex={showStickyTabs ? 0 : -1}
+                    onClick={() => switchPlaceTabFromSticky('visited')}
+                    aria-pressed={placeTab === 'visited'}
+                    className={`flex items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-bold transition ${
+                      placeTab === 'visited'
+                        ? 'bg-sage text-white shadow-sm'
+                        : 'text-muted hover:bg-sage-soft'
+                    }`}
+                  >
+                    <HeartIcon className="h-4 w-4" />
+                    行った
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none ${
+                        placeTab === 'visited'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-sage-soft text-sage'
+                      }`}
+                    >
+                      {visitedCount}
+                    </span>
+                  </button>
+                </div>
               </div>
+            </div>
+
+            {/* 共有スペース */}
+            <section className="mt-7 flex items-center gap-3 rounded-[18px] border border-line bg-paper/75 px-3.5 py-3">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+                <HeartIcon className="h-[18px] w-[18px]" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold tracking-[0.16em] text-faint">OUR SHARED SPACE</p>
+                <h2 className="mt-0.5 truncate text-[15px] font-semibold text-ink">{couple.name}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setSpaceName(couple.name); setShowSpaceSettings(true) }}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-faint transition hover:bg-[#F4ECE5] hover:text-muted"
+                aria-label="共有スペース設定"
+              >
+                <SettingsIcon className="h-5 w-5" />
+              </button>
             </section>
 
             {showSpaceSettings && (
@@ -1501,265 +1540,79 @@ function Home() {
               />
             )}
 
-            {/* ダッシュボード */}
-            <section className="mt-5 rounded-3xl bg-[#FFFCFA] p-4 shadow-sm">
-              {/* ヘッダー */}
-              <button
-                type="button"
-                onClick={() => setShowDashboard((current) => !current)}
-                aria-expanded={showDashboard}
-                className="flex w-full items-center justify-between gap-3 text-left"
-              >
-                <div>
-                  <p className="text-xs tracking-widest text-stone-400">
-                    OUR MOMENTS
-                  </p>
-
-                  <h2 className="mt-1 text-lg font-medium text-[#574A43]">
-                    ふたりの記録
-                  </h2>
-                </div>
-
-                <span className="text-stone-400">
-                  {showDashboard ? '−' : '＋'}
-                </span>
+            {/* 件数カード（タブも兼ねる） */}
+            <section className="mt-3.5 grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => setPlaceTab('want')} aria-pressed={placeTab === 'want'} className={`rounded-[20px] border bg-accent-soft p-4 text-left transition active:scale-[0.98] ${placeTab === 'want' ? 'border-accent shadow-[0_8px_20px_rgba(120,78,62,0.13)]' : 'border-transparent hover:border-[#E3C7BB]'}`}>
+                <span className="flex items-center gap-1.5 text-xs font-bold text-muted"><MapPinIcon className="h-4 w-4 text-accent" />行きたい</span>
+                <span className="mt-2 block font-brand text-[34px] leading-none text-ink">{wantCount}<span className="ml-1 font-sans text-xs">件</span></span>
+                <span className="mt-1.5 block text-[11px] text-muted">これからの楽しみ</span>
               </button>
-
-              <p className="mt-1 text-xs text-stone-400">
-                ふたりの「行きたい」と「行った」をひと目で。
-              </p>
-
-              {/* 件数カード */}
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPlaceTab('want')}
-                  className="rounded-2xl bg-[#F4ECE5] p-4 text-left transition hover:bg-[#F2E8E8] active:scale-[0.98]"
-                >
-                  <div className="flex items-center gap-2 text-stone-400">
-                    <span aria-hidden="true">⌖</span>
-                    <span className="text-xs">行きたい</span>
-                  </div>
-
-                  <p className="mt-2 text-3xl font-semibold text-stone-700">
-                    {wantCount}
-                    <span className="ml-1 text-sm font-normal">件</span>
-                  </p>
-
-                  <p className="mt-1 text-xs text-stone-500">
-                    これからの楽しみ
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPlaceTab('visited')}
-                  className="rounded-2xl bg-[#F5F1EB] p-4 text-left transition hover:bg-[#EDE0D7] active:scale-[0.98]"
-                >
-                  <div className="flex items-center gap-2 text-stone-400">
-                    <span aria-hidden="true">♡</span>
-                    <span className="text-xs">行った</span>
-                  </div>
-
-                  <p className="mt-2 text-3xl font-semibold text-stone-700">
-                    {visitedCount}
-                    <span className="ml-1 text-sm font-normal">件</span>
-                  </p>
-
-                  <p className="mt-1 text-xs text-stone-500">
-                    ふたりの思い出
-                  </p>
-                </button>
-              </div>
-
-              {/* 展開時：最近の思い出 */}
-              {showDashboard && (
-                <div className="mt-5 border-t border-stone-100 pt-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-medium text-stone-700">
-                      最近の思い出
-                    </h3>
-
-                    <span className="text-xs tracking-wider text-stone-400">
-                      RECENT
-                    </span>
-                  </div>
-
-                  {recentVisit && recentVisitPlace ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!recentVisitPlace) return
-
-                        // 検索・カテゴリの絞り込みを解除して対象を表示
-                        setSearchQuery('')
-                        setCategoryFilter('すべて')
-
-                        // スクロール先を設定してから「行った」タブへ
-                        setScrollToPlaceId(recentVisitPlace.id)
-                        setPlaceTab('visited')
-                      }}
-                      className="mt-3 w-full rounded-2xl bg-[#F8F1ED] p-4 text-left transition hover:bg-[#F3EFE8] active:scale-[0.99]"
-                    >
-                      <p className="text-base font-medium text-stone-800">
-                        {recentVisitPlace.name}
-                      </p>
-
-                      <p className="mt-1 text-xs text-stone-400">
-                        {new Intl.DateTimeFormat('ja-JP', {
-                          timeZone: 'Asia/Tokyo',
-                          year: 'numeric',
-                          month: 'long',
-                          day: 'numeric',
-                        }).format(new Date(recentVisit.visited_at))}
-                      </p>
-
-                      {recentVisitReviews.length > 0 && (
-                        <div className="mt-3 space-y-3">
-                          {recentVisitReviews.map((review) => (
-                            <div
-                              key={review.id}
-                              className="rounded-xl bg-[#F2E8E4] p-3"
-                            >
-                              <p className="text-xs font-medium text-[#8C7068]">
-                                {review.user_id === userId
-                                  ? 'あなたの評価'
-                                  : 'パートナーの評価'}
-                              </p>
-
-                              <p className="mt-1 text-sm tracking-wider text-[#B58E86]">
-                                {'★'.repeat(review.rating)}
-                                {'☆'.repeat(
-                                  Math.max(0, 5 - review.rating)
-                                )}
-                              </p>
-
-                              {review.review && (
-                                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#574A43]">
-                                  {review.review}
-                                </p>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      <p className="mt-3 text-right text-xs text-stone-400">
-                        場所の記録を見る →
-                      </p>
-                    </button>
-                  ) : (
-                    <div className="mt-3 rounded-2xl bg-[#FAF9F6] px-4 py-5 text-center">
-                      <p className="text-sm text-stone-600">
-                        ふたりの思い出はこれから。
-                      </p>
-
-                      <p className="mt-1 text-xs text-stone-400">
-                        行きたい場所を訪れて、最初の記録を残そう。
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
+              <button type="button" onClick={() => setPlaceTab('visited')} aria-pressed={placeTab === 'visited'} className={`rounded-[20px] border bg-sage-soft p-4 text-left transition active:scale-[0.98] ${placeTab === 'visited' ? 'border-sage shadow-[0_8px_20px_rgba(94,112,82,0.14)]' : 'border-transparent hover:border-[#CBD5BE]'}`}>
+                <span className="flex items-center gap-1.5 text-xs font-bold text-muted"><HeartIcon className="h-4 w-4 text-sage" />行った</span>
+                <span className="mt-2 block font-brand text-[34px] leading-none text-ink">{visitedCount}<span className="ml-1 font-sans text-xs">件</span></span>
+                <span className="mt-1.5 block text-[11px] text-muted">ふたりの思い出</span>
+              </button>
             </section>
 
-            {/* 場所追加 */}
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowAddPlaceModal(true)}
-                className="fixed bottom-8 right-5 z-40 rounded-full bg-stone-800 px-5 py-3 text-sm font-medium text-white shadow-lg"
-              >
-                ＋
+            {/* 最近の思い出 */}
+            {recentVisit && recentVisitPlace && (
+              <button type="button" onClick={() => { setSearchQuery(''); setCategoryFilter('すべて'); setScrollToPlaceId(recentVisitPlace.id); setPlaceTab('visited') }} className="mt-3 flex w-full items-center gap-3 rounded-[18px] border border-line bg-paper px-4 py-3.5 text-left transition hover:bg-[#FFFCF8] active:scale-[0.99]">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sage-soft text-sage"><HeartIcon className="h-[18px] w-[18px]" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[10px] font-bold tracking-[0.16em] text-faint">RECENT MEMORY</span>
+                  <span className="mt-0.5 block truncate text-sm font-semibold text-ink">{recentVisitPlace.name}</span>
+                  <span className="mt-0.5 block text-xs text-faint">
+                    {new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(recentVisit.visited_at))}
+                    {recentVisitReviews.length > 0 && ` ・ ${recentVisitReviews.length}人の評価`}
+                  </span>
+                </span>
+                {recentVisitReviews.length > 0 && (
+                  <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-[#A8742C]">
+                    <StarIcon className="h-4 w-4" filled />
+                    {(recentVisitReviews.reduce((sum, review) => sum + review.rating, 0) / recentVisitReviews.length).toFixed(1)}
+                  </span>
+                )}
               </button>
-            </div>
+            )}
+
+            {/* 場所追加 */}
+            <button type="button" onClick={() => setShowAddPlaceModal(true)} className="fixed bottom-6 right-5 z-40 flex items-center gap-1.5 rounded-full bg-accent px-5 py-3.5 text-sm font-bold text-white shadow-[0_12px_26px_rgba(122,72,58,0.3)] transition hover:bg-accent-dark active:scale-[0.98] sm:right-[max(1.25rem,calc(50%-20rem))]">
+              <PlusIcon className="h-4 w-4" />場所を追加
+            </button>
 
             {/* 場所一覧 */}
-            <section className="mt-6">
-              <div className="sticky top-0 z-30 py-2">
-                {/* 行きたい / 行った */}
-                <div className="flex rounded-2xl bg-stone-200 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setPlaceTab('want')}
-                    className={`flex-1 rounded-xl py-2.5 text-sm font-medium transition ${placeTab === 'want'
-                      ? 'bg-white text-stone-800 shadow-sm'
-                      : 'text-stone-500'
-                      }`}
-                  >
-                    行きたい
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPlaceTab('visited')}
-                    className={`flex-1 rounded-xl py-2.5 text-sm font-medium transition ${placeTab === 'visited'
-                      ? 'bg-white text-stone-800 shadow-sm'
-                      : 'text-stone-500'
-                      }`}
-                  >
-                    行った
-                  </button>
-                </div>
-              </div>
-
-              {/* ← ここに検索欄 */}
-              <div className="relative mt-4">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="場所を検索"
-                  className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none focus:border-stone-400"
-                />
-
+            <section id="place-list-section" className="mt-5 scroll-mt-20">
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-faint" />
+                <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="場所を検索" className="w-full rounded-2xl border border-line bg-paper py-3 pl-11 pr-11 text-sm text-ink outline-none transition placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/10" />
                 {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-stone-400 hover:text-stone-600"
-                    aria-label="検索をクリア"
-                  >
-                    ×
+                  <button type="button" onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-faint transition hover:bg-[#F4ECE5] hover:text-muted" aria-label="検索をクリア">
+                    <XIcon className="h-4 w-4" />
                   </button>
                 )}
               </div>
 
-              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-                <button
-                  type="button"
-                  onClick={() => setCategoryFilter('すべて')}
-                  className={`shrink-0 rounded-full px-4 py-2 text-sm ${categoryFilter === 'すべて'
-                    ? 'bg-stone-800 text-white'
-                    : 'border border-stone-200 bg-white text-stone-500'
-                    }`}
-                >
-                  すべて
+              <div className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1 sm:-mx-6 sm:px-6">
+                <button type="button" onClick={() => setCategoryFilter('すべて')} aria-pressed={categoryFilter === 'すべて'} className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-bold transition ${categoryFilter === 'すべて' ? 'border-ink bg-ink text-white' : 'border-line bg-paper text-muted hover:border-[#DCCDBB]'}`}>
+                  <span className="h-2 w-2 rounded-full bg-[#8A796C]" />すべて
                 </button>
-
-                {categories.map((category) => (
-                  <button
-                    key={category.id}
-                    type="button"
-                    onClick={() => setCategoryFilter(category.id)}
-                    className={`shrink-0 rounded-full px-4 py-2 text-sm ${categoryFilter === category.id
-                      ? 'bg-stone-800 text-white'
-                      : 'border border-stone-200 bg-white text-stone-500'
-                      }`}
-                  >
-                    {category.name}
-                  </button>
-                ))}
-
-                {/* カテゴリ管理 */}
-                <button
-                  type="button"
-                  onClick={() => setShowCategorySettings(true)}
-                  className="shrink-0 rounded-full px-4 py-2 text-sm border border-stone-200 bg-white text-stone-500"
-                  aria-label="カテゴリを管理"
-                >
-                  設定
+                {categories.map((category) => {
+                  const theme = getCategoryTheme(category, categories)
+                  const isActive = categoryFilter === category.id
+                  return (
+                    <button key={category.id} type="button" onClick={() => setCategoryFilter(category.id)} aria-pressed={isActive} className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-bold transition ${isActive ? 'border-ink bg-ink text-white' : 'border-line bg-paper text-muted hover:border-[#DCCDBB]'}`}>
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: theme.dot }} />{category.name}
+                    </button>
+                  )
+                })}
+                <button type="button" onClick={() => setShowCategorySettings(true)} className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-paper px-3.5 py-2 text-[13px] font-bold text-muted transition hover:border-[#DCCDBB]" aria-label="カテゴリを管理">
+                  <SettingsIcon className="h-4 w-4" />カテゴリ
                 </button>
+              </div>
+
+              <div className="mb-3 mt-5 flex items-baseline justify-between px-0.5">
+                <h2 className="text-[15px] font-semibold text-ink">{placeTab === 'want' ? '行きたい場所' : '行った場所'}</h2>
+                <span className="text-xs text-faint">{filteredPlaces.length}件を表示中</span>
               </div>
 
               <PlaceList
@@ -1801,11 +1654,11 @@ function Home() {
           onClick={() => setShowAddPlaceModal(false)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[24px] bg-paper p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-medium text-stone-800">
+              <h2 className="text-lg font-medium text-ink">
                 場所を追加
               </h2>
             </div>
@@ -1816,7 +1669,7 @@ function Home() {
               maxLength={50}
               onChange={(e) => setPlaceName(e.target.value)}
               placeholder="場所の名前"
-              className="mt-5 w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+              className="mt-5 w-full rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
             />
 
             <input
@@ -1824,13 +1677,13 @@ function Home() {
               value={googleMapsUrl}
               onChange={(e) => setGoogleMapsUrl(e.target.value)}
               placeholder="Google Maps URL"
-              className="mt-3 w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+              className="mt-3 w-full rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
             />
 
             <select
               value={categoryId ?? ''}
               onChange={(e) => setCategoryId(e.target.value || null)}
-              className="mt-3 w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none focus:border-stone-400"
+              className="mt-3 w-full rounded-2xl border border-line bg-paper px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
             >
               <option value="">カテゴリを選択</option>
 
@@ -1847,14 +1700,14 @@ function Home() {
               placeholder="メモ"
               rows={3}
               maxLength={200}
-              className="mt-3 w-full resize-none rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+              className="mt-3 w-full resize-none rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
             />
 
             <div className="mt-5 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setShowAddPlaceModal(false)}
-                className="rounded-2xl border border-stone-200 px-4 py-2 text-sm text-stone-500 hover:bg-stone-50"
+                className="rounded-2xl border border-line px-4 py-2 text-sm text-muted hover:bg-[#FAF6F0]"
               >
                 キャンセル
               </button>
@@ -1863,7 +1716,7 @@ function Home() {
                 type="button"
                 onClick={createPlace}
                 disabled={placeLoading}
-                className="rounded-2xl bg-stone-800 px-5 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+                className="rounded-2xl bg-ink px-5 py-2 text-sm font-medium text-white hover:bg-[#55463D] disabled:opacity-50"
               >
                 {placeLoading ? '追加中...' : '追加'}
               </button>
@@ -1878,18 +1731,18 @@ function Home() {
           onClick={() => setShowCategorySettings(false)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[24px] bg-paper p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-medium text-stone-800">
+              <h2 className="text-lg font-medium text-ink">
                 カテゴリを管理
               </h2>
 
               <button
                 type="button"
                 onClick={() => setShowCategorySettings(false)}
-                className="text-sm text-stone-400"
+                className="text-sm text-faint"
               >
                 閉じる
               </button>
@@ -1903,14 +1756,14 @@ function Home() {
                 onChange={(e) => setNewCategoryName(e.target.value)}
                 maxLength={20}
                 placeholder="新しいカテゴリ"
-                className="min-w-0 flex-1 rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+                className="min-w-0 flex-1 rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
               />
 
               <button
                 type="button"
                 onClick={createCategory}
                 disabled={categoryLoading}
-                className="shrink-0 rounded-2xl bg-stone-800 px-4 py-3 text-sm text-white disabled:opacity-50"
+                className="shrink-0 rounded-2xl bg-ink px-4 py-3 text-sm text-white disabled:opacity-50"
               >
                 追加
               </button>
@@ -1922,7 +1775,7 @@ function Home() {
                 <div
                   key={category.id}
                   data-category-id={category.id}
-                  className={`rounded-2xl border border-stone-100 bg-stone-50 p-3 ${draggingCategoryId === category.id
+                  className={`rounded-2xl border border-[#F0E6DA] bg-[#FAF6F0] p-3 ${draggingCategoryId === category.id
                     ? 'opacity-50'
                     : ''
                     }`}
@@ -1936,14 +1789,14 @@ function Home() {
                           setEditingCategoryName(e.target.value)
                         }
                         maxLength={20}
-                        className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm outline-none focus:border-stone-400"
+                        className="min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
                       />
 
                       <button
                         type="button"
                         onClick={() => updateCategory(category.id)}
                         disabled={categoryLoading}
-                        className="shrink-0 rounded-xl bg-stone-800 px-3 py-2 text-xs text-white disabled:opacity-50"
+                        className="shrink-0 rounded-xl bg-ink px-3 py-2 text-xs text-white disabled:opacity-50"
                       >
                         保存
                       </button>
@@ -1954,7 +1807,7 @@ function Home() {
                           setEditingCategoryId(null)
                           setEditingCategoryName('')
                         }}
-                        className="shrink-0 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-500"
+                        className="shrink-0 rounded-xl border border-line bg-paper px-3 py-2 text-xs text-muted"
                       >
                         戻す
                       </button>
@@ -1963,7 +1816,7 @@ function Home() {
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <span
-                          className="shrink-0 cursor-grab select-none touch-none text-stone-300 active:cursor-grabbing"
+                          className="shrink-0 cursor-grab select-none touch-none text-[#CBBBA7] active:cursor-grabbing"
                           aria-label="カテゴリを並び替え"
                           onPointerDown={(e) => {
                             if (editingCategoryId === category.id) {
@@ -1978,10 +1831,11 @@ function Home() {
                             categoriesRef.current = [...categories]
                           }}
                         >
-                          ⋮⋮
+                          <GripIcon className="h-5 w-5" />
                         </span>
 
-                        <span className="min-w-0 truncate text-sm text-stone-700">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: getCategoryTheme(category, categories).dot }} />
+                        <span className="min-w-0 truncate text-sm font-medium text-ink">
                           {category.name}
                         </span>
                       </div>
@@ -1995,7 +1849,7 @@ function Home() {
                             setEditingCategoryId(category.id)
                             setEditingCategoryName(category.name)
                           }}
-                          className="text-xs text-stone-400 underline"
+                          className="text-xs text-faint underline"
                         >
                           編集
                         </button>
@@ -2031,14 +1885,14 @@ function Home() {
           }}
         >
           <div
-            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-[24px] bg-paper p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-lg font-medium text-stone-800">
+            <h2 className="text-lg font-medium text-ink">
               訪問日を登録
             </h2>
 
-            <p className="mt-2 text-sm text-stone-500">
+            <p className="mt-2 text-sm text-muted">
               「{visitDatePlace.name}」に行った日を選択してください。
             </p>
 
@@ -2046,7 +1900,7 @@ function Home() {
               type="date"
               value={visitDate}
               onChange={(e) => setVisitDate(e.target.value)}
-              className="mt-5 w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+              className="mt-5 w-full rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
             />
 
             <div className="mt-5 flex justify-end gap-3">
@@ -2058,7 +1912,7 @@ function Home() {
                   setVisitDate('')
                 }}
                 disabled={visitDateLoading}
-                className="rounded-2xl border border-stone-200 px-4 py-2 text-sm text-stone-500 hover:bg-stone-50 disabled:opacity-50"
+                className="rounded-2xl border border-line px-4 py-2 text-sm text-muted hover:bg-[#FAF6F0] disabled:opacity-50"
               >
                 キャンセル
               </button>
@@ -2067,7 +1921,7 @@ function Home() {
                 type="button"
                 onClick={saveVisitDate}
                 disabled={visitDateLoading || !visitDate}
-                className="rounded-2xl bg-stone-800 px-5 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+                className="rounded-2xl bg-ink px-5 py-2 text-sm font-medium text-white hover:bg-[#55463D] disabled:opacity-50"
               >
                 {visitDateLoading ? '保存中...' : '登録'}
               </button>

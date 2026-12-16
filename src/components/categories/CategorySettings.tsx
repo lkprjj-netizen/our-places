@@ -1,4 +1,5 @@
 import type { Category } from '../../types'
+import { GripIcon } from '../ui/icons'
 
 type CategorySettingsProps = {
   categories: Category[]
@@ -56,24 +57,24 @@ function CategorySettings({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-xl"
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-medium text-stone-800">
+          <h2 className="text-lg font-medium text-ink">
             カテゴリを管理
           </h2>
 
           <button
             type="button"
             onClick={onClose}
-            className="text-sm text-stone-400 hover:text-stone-600"
+            className="text-sm text-faint hover:text-muted"
           >
             閉じる
           </button>
         </div>
 
-        <p className="mt-2 text-xs text-stone-400">
+        <p className="mt-2 text-xs text-faint">
           カテゴリの追加・名前変更・並び替え・削除ができます。
         </p>
 
@@ -82,7 +83,7 @@ function CategorySettings({
             <div
               key={category.id}
               data-category-id={category.id}
-              className={`rounded-2xl border border-stone-100 bg-stone-50 p-3 transition ${draggingCategoryId === category.id
+              className={`rounded-2xl border border-[#F0E6DA] bg-[#FAF6F0] p-3 transition ${draggingCategoryId === category.id
                   ? 'scale-[1.02] opacity-50 shadow-md'
                   : ''
                 }`}
@@ -97,7 +98,7 @@ function CategorySettings({
                       setEditingCategoryName(e.target.value)
                     }
                     autoFocus
-                    className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm outline-none focus:border-stone-400"
+                    className="min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
                   />
 
                   <button
@@ -109,7 +110,7 @@ function CategorySettings({
                       categoryLoading ||
                       !editingCategoryName.trim()
                     }
-                    className="shrink-0 rounded-xl bg-stone-800 px-3 py-2 text-sm text-white disabled:opacity-50"
+                    className="shrink-0 rounded-xl bg-ink px-3 py-2 text-sm text-white disabled:opacity-50"
                   >
                     {categoryLoading ? '保存中...' : '保存'}
                   </button>
@@ -121,7 +122,7 @@ function CategorySettings({
                       setEditingCategoryName('')
                     }}
                     disabled={categoryLoading}
-                    className="shrink-0 rounded-xl px-2 py-2 text-sm text-stone-500"
+                    className="shrink-0 rounded-xl px-2 py-2 text-sm text-muted"
                   >
                     キャンセル
                   </button>
@@ -151,12 +152,10 @@ function CategorySettings({
                       )
                     }}
                   >
-                    <span className="block px-1 py-1 text-xl leading-none text-stone-300">
-                      ⠿
-                    </span>
+                    <GripIcon className="h-5 w-5 text-[#CBBBA7]" />
                   </div>
 
-                  <span className="min-w-0 flex-1 break-words text-sm text-stone-700">
+                  <span className="min-w-0 flex-1 break-words text-sm text-ink">
                     {category.name}
                   </span>
 
@@ -170,7 +169,7 @@ function CategorySettings({
                         )
                       }}
                       disabled={categoryLoading}
-                      className="text-sm text-stone-500 hover:text-stone-800 disabled:opacity-50"
+                      className="text-sm text-muted hover:text-ink disabled:opacity-50"
                     >
                       編集
                     </button>
@@ -201,7 +200,7 @@ function CategorySettings({
               setNewCategoryName(e.target.value)
             }
             placeholder="新しいカテゴリ"
-            className="min-w-0 flex-1 rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+            className="min-w-0 flex-1 rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
           />
 
           <button
@@ -212,7 +211,7 @@ function CategorySettings({
               !newCategoryName.trim()
             }
             onClick={onCreateCategory}
-            className="shrink-0 rounded-2xl bg-stone-800 px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
+            className="shrink-0 rounded-2xl bg-ink px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
           >
             {categories.length >= 20
               ? '上限20件'

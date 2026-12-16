@@ -67,7 +67,7 @@ function App() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F5F0] text-sm text-stone-400">
+      <div className="flex min-h-screen items-center justify-center bg-cream text-sm text-faint">
         Loading...
       </div>
     )

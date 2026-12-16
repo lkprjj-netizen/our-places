@@ -26,22 +26,22 @@ function SpaceSettings({
   onSave,
 }: SpaceSettingsProps) {
   return (
-    <section className="mt-4 rounded-3xl bg-white p-6 shadow-sm">
+    <section className="mt-4 rounded-3xl bg-paper p-6 shadow-sm">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-medium text-stone-800">
+        <h3 className="text-lg font-medium text-ink">
           共有スペース設定
         </h3>
 
         <button
           type="button"
           onClick={onClose}
-          className="mt-1 text-sm text-stone-400 underline hover:text-stone-600"
+          className="mt-1 text-sm text-faint underline hover:text-muted"
         >
           閉じる
         </button>
       </div>
 
-      <label className="mt-5 block text-sm text-stone-500">
+      <label className="mt-5 block text-sm text-muted">
         スペース名
       </label>
 
@@ -49,29 +49,29 @@ function SpaceSettings({
         type="text"
         value={spaceName}
         onChange={(e) => setSpaceName(e.target.value)}
-        className="mt-2 w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+        className="mt-2 w-full rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
       />
 
       <button
         type="button"
         disabled={spaceNameLoading}
         onClick={onSave}
-        className="mt-4 rounded-2xl bg-stone-800 px-5 py-3 text-sm font-medium text-white disabled:opacity-50"
+        className="mt-4 rounded-2xl bg-ink px-5 py-3 text-sm font-medium text-white disabled:opacity-50"
       >
         {spaceNameLoading ? '保存中...' : '保存'}
       </button>
 
       {!isPartnerConnected && (
-        <div className="mt-6 border-t border-stone-100 pt-6">
-          <p className="text-sm text-stone-500">
+        <div className="mt-6 border-t border-[#F0E6DA] pt-6">
+          <p className="text-sm text-muted">
             招待コード
           </p>
 
-          <p className="mt-2 font-mono text-lg tracking-widest text-stone-700">
+          <p className="mt-2 font-mono text-lg tracking-widest text-ink">
             {couple.invite_code}
           </p>
 
-          <p className="mt-2 text-xs text-stone-400">
+          <p className="mt-2 text-xs text-faint">
             このコードを相手に共有してください。
           </p>
         </div>

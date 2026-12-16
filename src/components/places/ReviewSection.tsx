@@ -4,6 +4,7 @@ import type {
   Place,
   PlaceReview,
 } from '../../types'
+import { StarIcon } from '../ui/icons'
 
 type ReviewSectionProps = {
   place: Place
@@ -110,9 +111,9 @@ function ReviewSection({
       {placeReviews.map((item) => (
         <div
           key={item.id}
-          className="mt-5 border-t border-stone-100 pt-5"
+          className="mx-1 mt-4 border-t border-[#F0E6DA] pt-4"
         >
-          <p className="text-sm text-stone-400">
+          <p className="text-xs font-bold tracking-wide text-faint">
             {item.user_id === userId
               ? 'あなたの評価'
               : '相手の評価'}
@@ -120,21 +121,20 @@ function ReviewSection({
 
           <div className="mt-1 flex gap-1">
             {[1, 2, 3, 4, 5].map((star) => (
-              <span
+              <StarIcon
                 key={star}
-                className={
+                filled={star <= item.rating}
+                className={`h-4 w-4 ${
                   star <= item.rating
-                    ? 'text-amber-400'
-                    : 'text-stone-200'
-                }
-              >
-                ★
-              </span>
+                    ? 'text-[#C08A3E]'
+                    : 'text-[#E2D5C6]'
+                }`}
+              />
             ))}
           </div>
 
           {item.review && (
-            <p className="mt-2 text-sm leading-6 text-stone-500">
+            <p className="mt-2 text-sm leading-6 text-muted">
               {item.review}
             </p>
           )}
@@ -145,7 +145,7 @@ function ReviewSection({
         ref={reviewToggleButtonRef}
         type="button"
         onClick={handleToggle}
-        className="mt-5 text-sm text-stone-500 underline"
+        className="mx-1 mt-4 text-sm font-medium text-accent underline decoration-[#D8B8AC] underline-offset-4 hover:text-accent-dark"
       >
         {isWritingReview
           ? '評価画面を閉じる'
@@ -157,9 +157,9 @@ function ReviewSection({
       {isWritingReview && (
         <div
           ref={reviewSectionRef}
-          className="mt-5 border-t border-stone-100 pt-5"
+          className="mx-1 mt-4 border-t border-[#F0E6DA] pt-4"
         >
-          <p className="text-sm font-medium text-stone-700">
+          <p className="text-sm font-semibold text-ink">
             評価
           </p>
 
@@ -170,12 +170,13 @@ function ReviewSection({
                 type="button"
                 onClick={() => setRating(star)}
                 aria-label={`${star}点`}
-                className={`text-2xl ${star <= rating
-                    ? 'text-amber-400'
-                    : 'text-stone-200'
-                  }`}
+                className={`rounded-full p-0.5 transition hover:scale-110 ${
+                  star <= rating
+                    ? 'text-[#C08A3E]'
+                    : 'text-[#E2D5C6]'
+                }`}
               >
-                ★
+                <StarIcon className="h-7 w-7" filled={star <= rating} />
               </button>
             ))}
           </div>
@@ -185,14 +186,14 @@ function ReviewSection({
             onChange={(e) => setReview(e.target.value)}
             placeholder="感想を残す"
             rows={3}
-            className="mt-3 w-full resize-none rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+            className="mt-3 w-full resize-none rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-ink outline-none transition placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/10"
           />
 
           <div className="mt-3 flex justify-end gap-3">
             <button
               type="button"
               onClick={handleCancel}
-              className="text-sm text-stone-400"
+              className="text-sm font-medium text-faint hover:text-muted"
             >
               キャンセル
             </button>
@@ -200,7 +201,7 @@ function ReviewSection({
             <button
               type="button"
               onClick={handleSave}
-              className="rounded-2xl bg-stone-800 px-4 py-2 text-sm font-medium text-white"
+              className="rounded-full bg-ink px-4 py-2 text-sm font-bold text-white transition hover:bg-[#55463D]"
             >
               保存
             </button>

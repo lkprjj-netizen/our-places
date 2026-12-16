@@ -43,7 +43,7 @@ function PlaceEditForm({
 
   return (
     <div>
-      <h3 className="text-lg font-medium text-stone-800">
+      <h3 className="text-lg font-medium text-ink">
         場所を編集
       </h3>
 
@@ -55,7 +55,7 @@ function PlaceEditForm({
           setEditName(e.target.value)
         }
         placeholder="場所の名前"
-        className="mt-5 w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+        className="mt-5 w-full rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
       />
 
       <input
@@ -65,7 +65,7 @@ function PlaceEditForm({
           setEditGoogleMapsUrl(e.target.value)
         }
         placeholder="Google Maps URL"
-        className="mt-3 w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+        className="mt-3 w-full rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
       />
 
       <select
@@ -75,7 +75,7 @@ function PlaceEditForm({
             e.target.value || null
           )
         }
-        className="mt-3 w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none focus:border-stone-400"
+        className="mt-3 w-full rounded-2xl border border-line bg-paper px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
       >
         <option value="">
           カテゴリを選択
@@ -99,7 +99,7 @@ function PlaceEditForm({
         placeholder="メモ"
         rows={3}
         maxLength={200}
-        className="mt-3 w-full resize-none rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-stone-400"
+        className="mt-3 w-full resize-none rounded-2xl border border-line px-4 py-3 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
       />
 
       <div className="mt-4 flex items-center justify-end">
@@ -107,7 +107,7 @@ function PlaceEditForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-2xl border border-stone-200 px-4 py-2 text-sm text-stone-500 hover:bg-stone-50"
+            className="rounded-2xl border border-line px-4 py-2 text-sm text-muted hover:bg-[#FAF6F0]"
           >
             キャンセル
           </button>
@@ -115,7 +115,7 @@ function PlaceEditForm({
           <button
             type="button"
             onClick={() => onUpdate(place)}
-            className="rounded-2xl bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700"
+            className="rounded-2xl bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-[#55463D]"
           >
             保存
           </button>
